@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: employee-portal}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: employee-portal-config, namespace: employee-portal}
+data: {APP_VERSION: kubernetes}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: employee-portal, namespace: employee-portal}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: employee-portal}}
+  template:
+    metadata: {labels: {app: employee-portal}}
+    spec:
+      containers:
+        - name: employee-portal
+          image: employee-portal:local
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 5000}]
+          env:
+            - {name: APP_VERSION, valueFrom: {configMapKeyRef: {name: employee-portal-config, key: APP_VERSION}}}
+          readinessProbe: {httpGet: {path: /health, port: 5000}, initialDelaySeconds: 3, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /health, port: 5000}, initialDelaySeconds: 10, periodSeconds: 10}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: employee-portal, namespace: employee-portal}
+spec:
+  selector: {app: employee-portal}
+  ports: [{port: 80, targetPort: 5000}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: employee-portal, namespace: employee-portal}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: employee-portal}
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}

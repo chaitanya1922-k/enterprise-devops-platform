@@ -1,0 +1,34 @@
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg2://devops:devops@database:5432/employees
+      APP_VERSION: docker-compose
+    ports: ["5001:5000"]
+    depends_on:
+      database: {condition: service_healthy}
+    restart: unless-stopped
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: employees
+      POSTGRES_USER: devops
+      POSTGRES_PASSWORD: devops
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U devops -d employees"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes: ["./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    depends_on: [app]
+  grafana:
+    image: grafana/grafana:11.1.4
+    ports: ["3000:3000"]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on: [prometheus]
+volumes: {postgres_data: {}}
